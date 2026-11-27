@@ -30,9 +30,52 @@ def digest(*parts: str) -> str:
     return hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()[:24]
 
 
+def osm_source_ref(d: Dealer) -> str:
+    for source in (d.source or "").split(" | "):
+        source=source.strip().rstrip("/")
+        if source.startswith("https://www.openstreetmap.org/"):
+            parts=source.rsplit("/",2)
+            if len(parts)==3 and parts[-2] in ("node","way","relation") and parts[-1].isdigit():
+                return parts[-2]+"/"+parts[-1]
+    return ""
+
+
 def dealer_identity(d: Dealer) -> str:
-    # Different brands sharing a dealership-group domain must stay distinct.
-    return norm(d.name) + "|" + (host(d.website) or norm(d.city) or norm(d.address))
+    # Named OSM car-dealer nodes/ways have immutable identifiers. A chain
+    # sharing one brand/website/name cannot erase other retail locations.
+    osm_ref=osm_source_ref(d)
+    if osm_ref and d.county:
+        return norm(d.name)+"|osm:"+osm_ref
+    return norm(d.name)+"|"+(host(d.website) or norm(d.city) or norm(d.address)
+                              or norm(d.county) or norm(d.source))
+
+
+def same_site_record(existing: Dealer, incoming: Dealer) -> bool:
+    if norm(existing.name)!=norm(incoming.name):
+        return False
+    if existing.county and incoming.county and norm(existing.county)!=norm(incoming.county):
+        return False
+    if existing.city and incoming.city and norm(existing.city)!=norm(incoming.city):
+        return False
+    if existing.address and incoming.address and norm(existing.address)!=norm(incoming.address):
+        return False
+    if existing.website and incoming.website and host(existing.website)!=host(incoming.website):
+        return False
+    old_ref=osm_source_ref(existing)
+    new_ref=osm_source_ref(incoming)
+    if old_ref and new_ref:
+        return old_ref==new_ref
+    if existing.address and incoming.address:
+        return norm(existing.address)==norm(incoming.address)
+    if existing.website and incoming.website and host(existing.website)==host(incoming.website):
+        return bool(existing.city and incoming.city or
+                    existing.county and incoming.county or
+                    not existing.county and not incoming.county)
+    # One location in the same city is plausible when the old record lacks
+    # a source ID, but do not silently merge two source-backed OSM stores.
+    if existing.city and incoming.city and norm(existing.city)==norm(incoming.city):
+        return not (old_ref and new_ref and old_ref!=new_ref)
+    return False
 
 
 def employee_identity(dealer_id: str, name: str) -> str:
@@ -173,9 +216,14 @@ class Repository:
                     continue
                 row = db.execute("SELECT id,payload FROM dealers WHERE identity=?", (identity,)).fetchone()
                 if row is None:
-                    # A missing OSM site can later be filled with a manually verified URL.
-                    row = db.execute("SELECT id,payload FROM dealers WHERE lower(name)=lower(?) AND (lower(city)=lower(?) OR city='' OR ?='') AND (website='' OR ?='')",
-                                     (d.name, d.city, d.city, d.website)).fetchone()
+                    # Do not merge named businesses across counties on the
+                    # basis of a name and missing website alone.
+                    options=db.execute(
+                        "SELECT id,payload FROM dealers WHERE lower(name)=lower(?)",
+                        (d.name,)).fetchall()
+                    row=next((candidate for candidate in options
+                              if same_site_record(
+                                  _from_payload(candidate["payload"],Dealer),d)),None)
                 if row:
                     old = _from_payload(row['payload'], Dealer)
                     d.id = row['id']
@@ -198,6 +246,10 @@ class Repository:
                         d.brand = old.brand
                     if old.city and not d.city:
                         d.city = old.city
+                    if old.county and not d.county:
+                        d.county = old.county
+                    if old.address and not d.address:
+                        d.address=old.address
                     sources = list(dict.fromkeys(filter(None, (old.source + ' | ' + d.source).split(' | '))))
                     d.source = ' | '.join(sources)
                     if old.discovery_status in ('confirmed new-car dealer', 'excluded: not new-car'):

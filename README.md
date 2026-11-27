@@ -62,7 +62,17 @@ For a county pilot:
 
     python florida_discovery.py --folder "$HOME/Documents/CentralFLDealerResearch" --county Alachua --delay 12 --recheck-days 0
 
-This searches public OpenStreetMap car-dealer locations by Florida county boundary. It respects response errors and deliberately marks inaccessible or incomplete county sources as **not confirmed**, not as counties with no dealerships. OpenStreetMap records are **discovery candidates**, not proof that a business is currently licensed or open.
+This searches public OpenStreetMap car-dealer locations by Florida county boundary. The resilient discovery collector uses documented public Overpass endpoints, tries an alternate provider only for temporary server failures, and stops after HTTP 429 rather than bypassing rate limits. A valid 200 response with no named car dealers is **completed empty**; HTTP failure is **source unavailable**. Neither proves there are no actual dealerships in that county. Dealer records are **discovery candidates**, not proof that a business is currently licensed or open.
+
+To retry uncompleted or failed counties while preserving successful results:
+
+    python florida_discovery.py --folder "$HOME/Documents/CentralFLDealerResearch" --failed-only --delay 12
+
+The **Florida Statewide Coverage** workspace displays successfully queried, retry-needed and never-checked counties separately; its Retry Incomplete Counties control launches the same source-aware workflow. It also records the endpoint and HTTP source status so an analyst can inspect failures rather than assuming an empty county.
+
+Use **Export County Audit** to create a dated 67-county CSV report under the private research folder's `reports/` directory. It includes discovery status, last successful query, source endpoint, HTTP code, candidate counts, license-source counts and caveats. **Missing license-source data is blank rather than the misleading number zero.** The GUI likewise displays a dash when VF/VI license totals are not established.
+
+**Dealer identity safety:** distinct OpenStreetMap node/way/relation identifiers are retained, and same-name dealerships in different counties do not automatically merge. Existing verified notes, evidence and business records remain intact; human source review is still required to resolve possible duplicate locations.
 
 ### FLHSMV license data
 
@@ -109,7 +119,7 @@ For headless Qt regression checks on a supported system, set QT_QPA_PLATFORM=off
 - studio_productivity.py — vehicle comparison and dossier dialogs
 - workspace_store.py — private local research notes, favorites and saved filters
 - florida_statewide.py / florida_statewide_cli.py — 67-county license-source import and coverage
-- florida_discovery.py — resumable, rate-limited public county discovery
+- florida_discovery.py / osm_sources.py — resumable, rate-limited source-aware county discovery with documented fallback and explicit error classification
 - inventory_crawl.py / new_inventory.py — separate publicly advertised inventory feeds
 - inventory_store.py / inventory_intelligence.py — local records and VIN observation history
 - market_pricing.py / pricing_validation.py — advertised asking-price comparisons and holdout checks

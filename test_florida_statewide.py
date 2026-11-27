@@ -81,5 +81,24 @@ class FloridaCoverageTests(unittest.TestCase):
             self.assertEqual(len(records),67)
             self.assertTrue(all(x["total"]==0 for x in records))
             self.assertEqual(FloridaRegistry(t).summary()["counties_with_license_data"],0)
+    def test_export_does_not_call_unknown_license_counts_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry=FloridaRegistry(tmp)
+            path=registry.export_coverage_audit(
+                {"Baker":{"status":"source unavailable",
+                          "source_endpoint":"https://overpass-api.de/api/interpreter",
+                          "http_status":502,
+                          "message":"Server returned 502"}},
+                {"Baker":3})
+            with path.open(encoding="utf-8-sig",newline="") as file:
+                records=list(csv.DictReader(file))
+            self.assertEqual(len(records),67)
+            baker=next(row for row in records if row["County"]=="Baker")
+            self.assertEqual(baker["Discovery status"],"source unavailable")
+            self.assertEqual(baker["OSM candidates currently indexed"],"3")
+            self.assertEqual(baker["Franchise VF licenses"],"")
+            self.assertEqual(baker["Independent VI licenses"],"")
+            self.assertIn("not zero",baker["License coverage caveat"])
+
 if __name__=="__main__":
     unittest.main()

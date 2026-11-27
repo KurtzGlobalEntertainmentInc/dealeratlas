@@ -521,7 +521,7 @@ class DealerAtlas(QMainWindow):
             b.setToolTip("Open "+label[6:].strip()+"    ⌘"+str(i+1))
             nav.addWidget(b);self.nav_buttons.append(b)
         nav.addStretch(1)
-        footer=QLabel("DEALER ATLAS   /   3.0\n\nFLORIDA  ·  67 COUNTIES\nSOURCE-ATTRIBUTED RESEARCH")
+        footer=QLabel("DEALER ATLAS   /   3.1\n\nFLORIDA  ·  67 COUNTIES\nSOURCE-ATTRIBUTED RESEARCH")
         footer.setObjectName("navFooter");footer.setContentsMargins(20,0,0,25)
         nav.addWidget(footer)
 
@@ -1246,10 +1246,11 @@ class DealerAtlas(QMainWindow):
         bar=QHBoxLayout()
         bar.addWidget(section(
             "Florida Statewide Dealership Coverage",
-            "All 67 counties • franchise (VF), independent retail (VI) and separate non-retail license categories"
+            "67 counties  ·  official license snapshots  ·  public-source discovery"
         ),1)
         bar.addWidget(self.btn("IMPORT OFFICIAL DEALER CSV",self.import_florida_license_csv,"primary"))
         bar.addWidget(self.btn("DISCOVER FLORIDA DEALERS",self.start_florida_discovery))
+        bar.addWidget(self.btn("RETRY INCOMPLETE COUNTIES",self.retry_florida_discovery))
         view.addLayout(bar)
         panel,pl=self.panel()
         self.florida_summary=QTextBrowser()
@@ -1267,8 +1268,15 @@ class DealerAtlas(QMainWindow):
             "Independent used-vehicle dealers (VI)",
             "Other: wholesale, auction, salvage and service"))
         tools.addWidget(self.florida_filter)
+        self.florida_source_filter=QComboBox()
+        self.florida_source_filter.addItems((
+            "All source states","Needs retry","Successfully queried",
+            "Not yet checked"))
+        self.florida_source_filter.setMinimumWidth(160)
+        tools.addWidget(self.florida_source_filter)
         actions=QHBoxLayout()
         actions.addWidget(self.btn("VIEW LICENSE REGISTER",self.open_license_register,"primary"))
+        actions.addWidget(self.btn("EXPORT COUNTY AUDIT",self.export_florida_coverage))
         actions.addWidget(self.btn(
             "OPEN FLHSMV DIRECTORY",
             lambda:webbrowser.open("https://www.flhsmv.gov/motor-vehicles-tags-titles/dealers-installers-manufacturers-distributors-importers/mv-rv-mh-dealer-broker-licenses/list-licensed-dealers/")))
@@ -1277,6 +1285,7 @@ class DealerAtlas(QMainWindow):
             lambda:self.open_file(ROOT/"florida_statewide_discovery.log")))
         self.florida_search.textChanged.connect(self.update_florida)
         self.florida_filter.currentIndexChanged.connect(self.update_florida)
+        self.florida_source_filter.currentIndexChanged.connect(self.update_florida)
         view.addLayout(tools)
         actions.addStretch(1)
         view.addLayout(actions)
@@ -1286,15 +1295,15 @@ class DealerAtlas(QMainWindow):
         wrap.setContentsMargins(0,0,0,0)
         columns=[
             ("county","FLORIDA COUNTY",168),
-            ("franchise","VF",68),
-            ("independent","VI",68),
+            ("vf_display","VF",68),
+            ("vi_display","VI",68),
             ("osm_candidates","DISCOVERED",88),
             ("scan_status","DISCOVERY STATUS",157),
         ]
         self.florida_table,self.florida_model=self.grid(wrap,columns)
         self.florida_table.selectionModel().selectionChanged.connect(self.florida_selected)
         split.addWidget(area)
-        detail,dl=self.panel("County research & licensing evidence")
+        detail,dl=self.panel("County Source Evidence")
         detail.setMinimumWidth(300)
         detail.setMaximumWidth(410)
         self.florida_detail=QTextBrowser()
@@ -1315,30 +1324,37 @@ class DealerAtlas(QMainWindow):
             county=d.county if d.county in FLORIDA_COUNTIES else ""
             if county:
                 discovered[county]=discovered.get(county,0)+1
+        completed=sum(x.get("status") in (
+            "completed with candidates","completed empty",
+            "candidate records found") for x in progress.values())
+        failed=sum(x.get("status") in (
+            "source unavailable","rate limited","source error",
+            "no data or source unavailable") for x in progress.values())
+        unchecked=max(0,67-len(progress))
         summary=(
             "<h3>Florida public-source dealership intelligence</h3>"
-            "<p><b>67 Florida counties</b> in research scope  ·  "
-            "<b>"+str(len(self.dealers))+"</b> currently indexed and non-excluded "
-            "web-discovery candidates  ·  "
-            "<b>"+str(len(progress))+"</b> county discovery attempts recorded</p>"
-            "<p><b>Official license CSV coverage:</b> "+
+            "<p><b>67 counties in scope</b> · "
+            "<b>"+str(completed)+"</b> counties with a successful OSM query · "
+            "<b>"+str(failed)+"</b> needing source retry · "
+            "<b>"+str(unchecked)+"</b> not yet attempted.</p>"
+            "<p><b>"+str(len(self.dealers))+"</b> indexed non-excluded dealership "
+            "candidates. Source results are not dealer-license verification.</p>"
+            "<p><b>License snapshots:</b> "+
             str(registry["counties_with_license_data"])+
-            " of 67 counties with imported records; "+
-            str(registry["franchise_licenses"])+
-            " franchised dealer (VF) records and "+
-            str(registry["independent_licenses"])+
-            " independent dealer (VI) records. "+
-            str(registry["other_license_classes"])+
-            " licenses are in other, non-retail categories.</p>"
-            "<p><small><b>Important:</b> A missing license snapshot or missing "
-            "indexed dealer is <b>not</b> evidence that a county has no dealers. "
-            "Official license snapshots and OpenStreetMap candidates are separate "
-            "sources. License status can change after the recorded source date. "
-            "No dealer is marked verified merely because it appears in a web search.</small></p>"
+            " of 67 counties with imported records · "+
+            str(registry["franchise_licenses"])+" VF · "+
+            str(registry["independent_licenses"])+" VI · "+
+            str(registry["other_license_classes"])+" other licenses.</p>"
+            "<p><small>Empty results mean no named OSM candidates returned, not "
+            "zero real dealerships. Unavailable sources are tracked separately; "
+            "license data must be verified against its dated original source.</small></p>"
         )
         self.florida_summary.setHtml(summary)
         query=self.florida_search.text().casefold().strip()
         group=self.florida_filter.currentIndex()
+        source_filter=self.florida_source_filter.currentIndex()
+        success_states={"completed with candidates","completed empty",
+                        "candidate records found"}
         records=[]
         for item in self.florida_registry.county_coverage():
             county=item["county"]
@@ -1347,7 +1363,16 @@ class DealerAtlas(QMainWindow):
             scan=progress.get(county,{})
             row=dict(item)
             row["osm_candidates"]=discovered.get(county,0)
-            row["scan_status"]=scan.get("status","Not checked")
+            row["vf_display"]=row["franchise"] if row["total"] else "—"
+            row["vi_display"]=row["independent"] if row["total"] else "—"
+            status=scan.get("status","Not checked")
+            row["scan_status"]=(
+                "Legacy result; retry source"
+                if status=="no data or source unavailable" else status)
+            successful=scan.get("status") in success_states
+            if source_filter==1 and (successful or not scan):continue
+            if source_filter==2 and not successful:continue
+            if source_filter==3 and scan:continue
             if group==1 and not row["franchise"]:continue
             if group==2 and not row["independent"]:continue
             if group==3 and not row["other"]:continue
@@ -1374,9 +1399,13 @@ class DealerAtlas(QMainWindow):
             "<p><b>License data:</b> "+
             ("Source snapshot imported for this county"
              if official else "Not yet imported or no records in source")+"</p>"
-            "<p>Franchised (VF): <b>"+str(record["franchise"])+"</b><br/>"
-            "Independent (VI): <b>"+str(record["independent"])+"</b><br/>"
-            "Other license classes: <b>"+str(record["other"])+"</b></p>"
+            "<p>Franchised (VF): <b>"+
+            (str(record["franchise"]) if record["total"] else "Not established")+
+            "</b><br/>Independent (VI): <b>"+
+            (str(record["independent"]) if record["total"] else "Not established")+
+            "</b><br/>Other license classes: <b>"+
+            (str(record["other"]) if record["total"] else "Not established")+
+            "</b></p>"
             "<p>Web-discovered dealership candidates with county attribution: <b>"+
             str(record["osm_candidates"])+"</b></p>"
             "<h3>OpenStreetMap county discovery</h3>"
@@ -1384,7 +1413,13 @@ class DealerAtlas(QMainWindow):
             "<br/>Last attempted: "+
             escape(progress.get("last_attempt_utc") or "Not checked")+
             "<br/>Last successful: "+
-            escape(progress.get("last_success_utc") or "Not checked")+"</p>"
+            escape(progress.get("last_success_utc") or "Not checked")+
+            "<br/>Most recent source: "+
+            escape(progress.get("source_endpoint") or "Not recorded")+
+            "<br/>HTTP status: "+
+            escape(progress.get("http_status") or "Not recorded")+
+            "<br/>Source detail: "+
+            escape(progress.get("message") or "No source details")+"</p>"
         )
         if source_rows:
             detail+="<h3>License source preview</h3>"
@@ -1403,6 +1438,20 @@ class DealerAtlas(QMainWindow):
             "or current operation. License records should be checked for "
             "validity, location and date before making licensing claims.</small></p>")
         self.florida_detail.setHtml(detail)
+
+    def export_florida_coverage(self):
+        counts={}
+        for dealer in self.dealers:
+            if dealer.county in FLORIDA_COUNTIES:
+                counts[dealer.county]=counts.get(dealer.county,0)+1
+        try:
+            path=self.florida_registry.export_coverage_audit(
+                self.county_progress.statuses(),counts)
+            self.statusBar().showMessage(
+                "67-county source audit exported to "+str(path),16000)
+            self.open_file(path)
+        except OSError as error:
+            QMessageBox.warning(self,"County report export failed",str(error))
 
     def open_license_register(self):
         LicenseRegistryDialog(self.florida_registry,self).exec()
@@ -1442,7 +1491,10 @@ class DealerAtlas(QMainWindow):
         self.county_filter.setCurrentText(selected["county"])
         self.goto(2)
 
-    def start_florida_discovery(self):
+    def retry_florida_discovery(self):
+        self.start_florida_discovery(failed_only=True)
+
+    def start_florida_discovery(self,failed_only=False):
         process=subprocess.run(
             ["pgrep","-f","[f]lorida_discovery.py.*--folder"],
             capture_output=True,text=True)
@@ -1452,21 +1504,29 @@ class DealerAtlas(QMainWindow):
                 "See the statewide log for source access and progress.")
             return
         answer=QMessageBox.question(
-            self,"Run statewide dealer discovery",
-            "Search all 67 Florida counties using public OpenStreetMap car-dealer "
-            "records, with pauses between counties? Sites may be inaccessible or "
-            "incomplete. This does not certify dealer licenses.",
+            self,"Retry incomplete county sources" if failed_only
+            else "Run statewide dealer discovery",
+            ("Retry counties without a successful public OSM source response? "
+             if failed_only else
+             "Search Florida's 67 counties using public OSM dealer records? ")+
+            "The system respects rate limits, pauses requests and records "
+            "source failures separately from valid empty results. It cannot "
+            "verify the status of a motor-vehicle dealer license.",
             QMessageBox.Yes|QMessageBox.No)
         if answer!=QMessageBox.Yes:return
         python=HERE/".venv"/"bin"/"python"
         logfile=ROOT/"florida_statewide_discovery.log"
+        command=[
+            str(python if python.exists() else Path(sys.executable)),
+            "-u",str(HERE/"florida_discovery.py"),"--folder",str(ROOT),
+            "--max-counties","67","--delay","12","--recheck-days","14"
+        ]
+        if failed_only:
+            command.append("--failed-only")
         with logfile.open("a",encoding="utf-8") as output:
-            process=subprocess.Popen([
-                str(python if python.exists() else Path(sys.executable)),
-                "-u",str(HERE/"florida_discovery.py"),"--folder",str(ROOT),
-                "--max-counties","67","--delay","9","--recheck-days","14"
-            ],cwd=HERE,stdout=output,stderr=subprocess.STDOUT,
-              stdin=subprocess.DEVNULL,start_new_session=True)
+            process=subprocess.Popen(
+                command,cwd=HERE,stdout=output,stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,start_new_session=True)
         self.statusBar().showMessage(
             "Florida county discovery started • PID "+str(process.pid),18000)
 

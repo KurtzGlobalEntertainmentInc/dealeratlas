@@ -265,3 +265,49 @@ class FloridaRegistry:
             "complete":False,
             "note":"The official registry is incomplete until the current full FLHSMV snapshots are imported and reconciled."
         }
+
+    def export_coverage_audit(self, progress, dealer_counts):
+        """Write 67-county source audit with unknown license coverage left blank."""
+        folder=self.folder/"reports"
+        folder.mkdir(parents=True,exist_ok=True)
+        path=folder/(
+            "florida_county_source_audit_"+
+            datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")+".csv"
+        )
+        columns=(
+            "County","Discovery status","Last attempted (UTC)",
+            "Last successful query (UTC)","OSM candidates currently indexed",
+            "Overpass source URL","HTTP status","Source message",
+            "Official licenses on file","Franchise VF licenses",
+            "Independent VI licenses","Other license classes",
+            "License coverage caveat"
+        )
+        def safe(value):
+            if isinstance(value,str) and value.startswith(("=","+","-","@")):
+                return "'"+value
+            return value
+        rows=self.county_coverage()
+        with path.open("w",newline="",encoding="utf-8-sig") as handle:
+            writer=csv.writer(handle)
+            writer.writerow(columns)
+            for row in rows:
+                county=row["county"]
+                status=progress.get(county,{})
+                licensed=bool(row["total"])
+                writer.writerow([safe(x) for x in (
+                    county,status.get("status","Not checked"),
+                    status.get("last_attempt_utc",""),
+                    status.get("last_success_utc",""),
+                    dealer_counts.get(county,0),
+                    status.get("source_endpoint",""),
+                    status.get("http_status",""),
+                    status.get("message",""),
+                    row["total"] if licensed else "",
+                    row["franchise"] if licensed else "",
+                    row["independent"] if licensed else "",
+                    row["other"] if licensed else "",
+                    "Some imported records; statewide completeness not established"
+                    if licensed else
+                    "No county license-source data established; blanks are not zero"
+                )])
+        return path
