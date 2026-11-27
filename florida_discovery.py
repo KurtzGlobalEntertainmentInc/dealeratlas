@@ -102,6 +102,7 @@ def scan(folder,counties,delay=9.0,recheck_days=14,failed_only=False,fetch=fetch
     stop=threading.Event()
     totals={"counties_attempted":0,"new_candidates":0,"counties_with_results":0,
             "completed_empty":0,"source_unavailable":0,"rate_limited":0}
+    source_health={}
     with create_session() as session:
         for idx,county in enumerate(counties,1):
             if failed_only and county in checked and checked[county]["status"] in (
@@ -119,7 +120,8 @@ def scan(folder,counties,delay=9.0,recheck_days=14,failed_only=False,fetch=fetch
             totals["counties_attempted"]+=1
             try:
                 result=fetch(county,session,stop,
-                    lambda message:print("  "+str(message),flush=True))
+                    lambda message:print("  "+str(message),flush=True),
+                    health=source_health)
                 if result.outcome=="completed with candidates":
                     old_count=len(repo.dealers())
                     repo.upsert_dealers(result.dealers)

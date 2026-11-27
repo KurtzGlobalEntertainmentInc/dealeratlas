@@ -82,7 +82,7 @@ def _retry_after(response):
 
 
 def fetch_county(county, session, stop, log, endpoints=ENDPOINTS,
-                 sleep=time.sleep):
+                 sleep=time.sleep, health=None):
     """Get a source-disposition result, even for a legitimate zero-dealer county.
 
     Never throw away a successfully parsed empty Overpass response. Never
@@ -91,23 +91,30 @@ def fetch_county(county, session, stop, log, endpoints=ENDPOINTS,
     query = build_overpass_query([county])
     messages = []
     attempts = 0
-    for endpoint in endpoints:
+    for endpoint_index,endpoint in enumerate(endpoints):
         if stop.is_set():
             return CountyDiscoveryResult("stopped", message="Discovery cancelled.",
                                          attempts=attempts)
         if urlparse(endpoint).scheme != "https":
             raise ValueError("Overpass endpoint must use HTTPS.")
+        if health is not None and health.get(endpoint,0)>time.monotonic():
+            messages.append(urlparse(endpoint).hostname+" in source cooldown")
+            log("  Skipping temporarily unhealthy Overpass provider.")
+            continue
         attempts += 1
         try:
             response = session.post(
                 endpoint,
                 data={"data": query},
-                timeout=(12, 100),
+                timeout=(10, 55 if endpoint_index==0 else 28),
             )
         except requests.RequestException as exc:
             reason = type(exc).__name__ + ": " + str(exc)[:130]
             messages.append(urlparse(endpoint).hostname + " " + reason)
             log("  Overpass source unreachable: " + reason)
+            if health is not None:
+                health[endpoint]=time.monotonic()+(
+                    1200 if isinstance(exc,requests.Timeout) else 300)
             continue
         status = response.status_code
         if status == 429:
@@ -120,6 +127,8 @@ def fetch_county(county, session, stop, log, endpoints=ENDPOINTS,
         if status in RETRYABLE:
             messages.append(urlparse(endpoint).hostname + " HTTP " + str(status))
             log("  Overpass busy (HTTP {}); trying documented fallback.".format(status))
+            if health is not None:
+                health[endpoint]=time.monotonic()+300
             if endpoint != endpoints[-1]:
                 sleep(2)
             continue
@@ -136,6 +145,8 @@ def fetch_county(county, session, stop, log, endpoints=ENDPOINTS,
             log("  Overpass response did not contain valid dealer elements.")
             continue
         outcome = "completed with candidates" if dealers else "completed empty"
+        if health is not None:
+            health.pop(endpoint,None)
         log("  {} source-backed OSM candidate records from {}".format(
             len(dealers), urlparse(endpoint).hostname))
         return CountyDiscoveryResult(

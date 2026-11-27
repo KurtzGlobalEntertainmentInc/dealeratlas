@@ -62,7 +62,7 @@ For a county pilot:
 
     python florida_discovery.py --folder "$HOME/Documents/CentralFLDealerResearch" --county Alachua --delay 12 --recheck-days 0
 
-This searches public OpenStreetMap car-dealer locations by Florida county boundary. The resilient discovery collector uses documented public Overpass endpoints, tries an alternate provider only for temporary server failures, and stops after HTTP 429 rather than bypassing rate limits. A valid 200 response with no named car dealers is **completed empty**; HTTP failure is **source unavailable**. Neither proves there are no actual dealerships in that county. Dealer records are **discovery candidates**, not proof that a business is currently licensed or open.
+This searches public OpenStreetMap car-dealer locations by Florida county boundary. The resilient discovery collector uses documented public Overpass endpoints, tries an alternate provider only for temporary server failures, and stops after HTTP 429 rather than bypassing rate limits. Providers that repeatedly fail or time out enter a bounded per-process cooldown, preventing long repeated timeouts across many counties. A valid 200 response with no named car dealers is **completed empty**; HTTP failure is **source unavailable**. Neither proves there are no actual dealerships in that county. Dealer records are **discovery candidates**, not proof that a business is currently licensed or open.
 
 To retry uncompleted or failed counties while preserving successful results:
 

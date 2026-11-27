@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import threading
 import unittest
+import requests
 from pathlib import Path
 from unittest.mock import patch
 from florida_discovery import CountyProgress, scan
@@ -35,13 +36,16 @@ class Session:
         self.requests=[]
     def post(self,endpoint,data=None,timeout=None):
         self.requests.append(endpoint)
-        return next(self.responses)
+        result=next(self.responses)
+        if isinstance(result,Exception):
+            raise result
+        return result
 
 class OverpassSourceTests(unittest.TestCase):
-    def fetch(self,session):
+    def fetch(self,session,health=None):
         return fetch_county(
             "Alachua",session,threading.Event(),lambda x:None,
-            endpoints=ENDPOINTS,sleep=lambda _:None)
+            endpoints=ENDPOINTS,sleep=lambda _:None,health=health)
     def test_documented_fallback_recovers_after_502(self):
         session=Session([
             Response(502),
@@ -54,6 +58,21 @@ class OverpassSourceTests(unittest.TestCase):
         self.assertEqual(result.endpoint,ENDPOINTS[-1])
         self.assertEqual(result.dealers[0].county,"Alachua")
         self.assertIn("openstreetmap.org/node/1234",result.dealers[0].source)
+    def test_provider_cooldown_avoids_repeated_long_timeouts(self):
+        health={}
+        first=Session([
+            Response(503),
+            requests.ReadTimeout("Fallback provider did not respond")
+        ])
+        failed=self.fetch(first,health)
+        self.assertEqual(failed.outcome,"source unavailable")
+        self.assertEqual(len(health),2)
+        second=Session([])
+        skipped=self.fetch(second,health)
+        self.assertEqual(skipped.attempts,0)
+        self.assertEqual(second.requests,[])
+        self.assertIn("cooldown",skipped.message)
+
     def test_valid_zero_is_not_source_unavailable(self):
         result=self.fetch(Session([Response(200,{"elements":[]})]))
         self.assertEqual(result.outcome,"completed empty")
