@@ -163,3 +163,48 @@ QMenu::item { padding: 8px 22px 8px 13px; }
 QMenu::item:selected { color: #182F41; background: #E6F0F6; }
 QToolTip { background: #1D384D; color: #FFFFFF; border: 1px solid #1D384D; padding: 6px; }
 """
+
+APP_QSS += """
+QTabWidget::pane {
+  background: #FFFFFF;
+  border: 1px solid #DDE6EC;
+  border-top: 2px solid #D9E3EA;
+  border-radius: 5px;
+}
+QTabBar::tab {
+  background: #ECF1F4;
+  color: #587082;
+  border: 1px solid #D8E1E7;
+  border-bottom: 0;
+  padding: 11px 20px;
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 110px;
+}
+QTabBar::tab:hover { background: #E3EBF0; color: #233E51; }
+QTabBar::tab:selected {
+  background: #FFFFFF;
+  color: #19364A;
+  border-top: 3px solid #B53844;
+  padding-top: 9px;
+}
+QTableWidget {
+  background: #FFFFFF;
+  alternate-background-color: #FAFBFC;
+  border: 1px solid #DCE5EB;
+  gridline-color: #ECF1F4;
+  selection-background-color: #D9E9F2;
+  selection-color: #1C394E;
+}
+QTableWidget::item { padding: 5px 8px; }
+QLabel#emptyHint {
+  background: #F2F6F8;
+  border: 1px solid #DDE8EF;
+  border-left: 3px solid #557D98;
+  border-radius: 4px;
+  color: #5B7284;
+  font-size: 11px;
+  padding: 12px 15px;
+}
+
+"""

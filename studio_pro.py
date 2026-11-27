@@ -29,8 +29,27 @@ from workspace_store import WorkspaceStore
 from studio_productivity import VehicleComparisonDialog, ResearchNoteDialog, LicenseRegistryDialog, report_dossier
 from studio_theme import APP_QSS
 from studio_search import CommandSearch
-ROOT=Path(__import__("os").environ.get(
-    "DEALER_ATLAS_DATA_DIR",str(Path.home()/"Documents"/"CentralFLDealerResearch")))
+from studio_research import ResearchCenter
+from studio_onboarding import WelcomeDialog
+from portable_scheduler import install as install_daily_schedule,disable as disable_daily_schedule,installed as daily_schedule_installed
+from authorized_inventory_import import import_authorized_inventory
+import os
+_configured=QSettings("Kurtz Global Entertainment","Dealer Atlas").value(
+    "data/directory",str(Path.home()/"Documents"/"CentralFLDealerResearch"))
+ROOT=Path(os.environ.get("DEALER_ATLAS_DATA_DIR",str(_configured)))
+if "--data-dir" in sys.argv:
+    position=sys.argv.index("--data-dir")
+    if position+1>=len(sys.argv):
+        raise SystemExit("--data-dir requires a local folder")
+    ROOT=Path(sys.argv[position+1]).expanduser().resolve()
+    del sys.argv[position:position+2]
+if "--demo" in sys.argv:
+    sys.argv.remove("--demo")
+    from demo_seed import demo_folder,seed
+    ROOT=demo_folder()
+    os.environ["DEALER_ATLAS_DEMO"]="1"
+    seed(ROOT)
+os.environ["DEALER_ATLAS_DATA_DIR"]=str(ROOT)
 
 HERE=Path(__file__).resolve().parent
 QSS="""
@@ -198,6 +217,7 @@ class DealerAtlas(QMainWindow):
     ]
     def __init__(self):
         super().__init__()
+        self.demo_mode=os.environ.get("DEALER_ATLAS_DEMO")=="1"
         self.repo=Repository(ROOT);self.intel=IntelligenceStore(ROOT)
         self.inventory=InventoryStore(ROOT);self.market=MarketEngine(ROOT)
         self.new_inventory=NewInventoryStore(ROOT)
@@ -215,7 +235,10 @@ class DealerAtlas(QMainWindow):
         self.dealers=[];self.people=[];self.cars=[]
         self.profiles=[];self.groups=[];self.executives=[];self.coverage=[]
         self.page=0;self.selected_id=""
-        self.setWindowTitle("DEALER ATLAS PROFESSIONAL  |  Florida Automotive Intelligence")
+        self.setWindowTitle(
+            "DEALER ATLAS PROFESSIONAL  |  SYNTHETIC DEMONSTRATION"
+            if self.demo_mode else
+            "DEALER ATLAS PROFESSIONAL  |  Florida Automotive Intelligence")
         self.prefs=QSettings("Kurtz Global Entertainment", "Dealer Atlas")
         self.resize(1600,980);self.setMinimumSize(1150,750)
         self.setStyleSheet(APP_QSS)
@@ -227,7 +250,13 @@ class DealerAtlas(QMainWindow):
         self.setup_shortcuts()
         self.restore_workspace()
         self.statusBar().showMessage(
+            "SYNTHETIC DATA ONLY  •  No real dealer information"
+            if self.demo_mode else
             "LOCAL RESEARCH DATABASE  •  Sources and confidence shown per record",12000)
+        if (not self.demo_mode and not self.prefs.value(
+                "welcome/completed",False,type=bool) and
+                "--self-test" not in sys.argv):
+            QTimer.singleShot(350,self.show_welcome)
 
     def setup_shortcuts(self):
         self.shortcuts=[]
@@ -241,7 +270,7 @@ class DealerAtlas(QMainWindow):
             shortcut=QShortcut(QKeySequence(sequence),self)
             shortcut.activated.connect(callback)
             self.shortcuts.append(shortcut)
-        for number in range(1,9):
+        for number in range(1,10):
             shortcut=QShortcut(QKeySequence("Meta+"+str(number)),self)
             shortcut.activated.connect(lambda index=number-1:self.goto(index))
             self.shortcuts.append(shortcut)
@@ -255,7 +284,7 @@ class DealerAtlas(QMainWindow):
         if dealer_id:
             self.select_scope(dealer_id)
         page=int(self.prefs.value("workspace/page",0) or 0)
-        self.goto(min(max(0,page),7))
+        self.goto(min(max(0,page),8))
         if hasattr(self,"inv_type"):
             try:
                 self.inv_type.setCurrentIndex(int(self.prefs.value("inventory/type",0) or 0))
@@ -473,6 +502,14 @@ class DealerAtlas(QMainWindow):
     def btn(self,label,callback,kind="secondary"):
         b=QPushButton(label.replace("&","&&"));b.setObjectName(kind)
         b.setCursor(Qt.PointingHandCursor);b.clicked.connect(callback)
+        if self.demo_mode and label in (
+            "MANUAL REFRESH NOW","REFRESH NOW","DISCOVER FLORIDA DEALERS",
+            "RETRY INCOMPLETE COUNTIES","RESEARCH PUBLIC EMAILS",
+            "IMPORT AUTHORIZED SALES CSV","IMPORT OFFICIAL DEALER CSV",
+            "IMPORT INVENTORY CSV","IMPORT PUBLIC SOURCE LIST",
+            "DECODE 15 VINS"):
+            b.setEnabled(False)
+            b.setToolTip("Disabled because this is a synthetic demonstration.")
         return b
     def panel(self,title=None,sub=""):
         frame=QFrame();frame.setObjectName("panel")
@@ -507,7 +544,8 @@ class DealerAtlas(QMainWindow):
             "03    Dealership directory","04    People & leadership",
             "05    Market intelligence","06    Collection operations",
             "07    Data quality & sources",
-            "08    Florida statewide coverage")
+            "08    Florida statewide coverage",
+            "09    Research center")
         for i,label in enumerate(nav_labels):
             if i in (3,5):
                 eyebrow=QLabel("  "+"PEOPLE & PRICING" if i==3 else
@@ -521,7 +559,7 @@ class DealerAtlas(QMainWindow):
             b.setToolTip("Open "+label[6:].strip()+"    ⌘"+str(i+1))
             nav.addWidget(b);self.nav_buttons.append(b)
         nav.addStretch(1)
-        footer=QLabel("DEALER ATLAS   /   3.1\n\nFLORIDA  ·  67 COUNTIES\nSOURCE-ATTRIBUTED RESEARCH")
+        footer=QLabel("DEALER ATLAS   /   4.0\n\nFLORIDA  ·  67 COUNTIES\nSOURCE-ATTRIBUTED RESEARCH")
         footer.setObjectName("navFooter");footer.setContentsMargins(20,0,0,25)
         nav.addWidget(footer)
 
@@ -542,6 +580,7 @@ class DealerAtlas(QMainWindow):
         self.global_search.setToolTip(
             "Search statewide dealerships, vehicles, staff and dealer groups (⌘K)")
         tl.addWidget(self.global_search)
+        tl.addWidget(self.btn("HELP",self.show_welcome,"quiet"))
         ds=QWidget();dl=QVBoxLayout(ds);dl.setContentsMargins(0,0,0,0);dl.setSpacing(2)
         x=QLabel("DEALERSHIP SCOPE");x.setObjectName("navLabel");x.setStyleSheet("color:#617385")
         dl.addWidget(x)
@@ -573,7 +612,103 @@ class DealerAtlas(QMainWindow):
         self.build_people();self.build_market();self.build_feed()
         self.build_quality()
         self.build_florida()
+        self.build_research()
         self.goto(0)
+
+    def show_welcome(self):
+        dialog=WelcomeDialog(ROOT,self)
+        if dialog.exec()!=dialog.Accepted:
+            return
+        self.prefs.setValue("welcome/completed",True)
+        self.prefs.sync()
+        if dialog.choice=="demo":
+            self.launch_workspace(demo=True)
+        elif dialog.choice=="folder":
+            self.prefs.setValue("data/directory",dialog.folder)
+            self.prefs.sync()
+            self.launch_workspace(folder=dialog.folder)
+        else:
+            self.statusBar().showMessage(
+                "Private local research workspace ready. Use Command-K to search.",12000)
+
+    def launch_workspace(self,demo=False,folder=None):
+        if getattr(sys,"frozen",False):
+            command=[sys.executable]
+        else:
+            executable=HERE/".venv"/"bin"/"python"
+            command=[str(executable if executable.exists() else
+                         Path(sys.executable)),str(HERE/"studio_pro.py")]
+        env=os.environ.copy()
+        env.pop("DEALER_ATLAS_DEMO",None)
+        if demo:
+            command.append("--demo")
+            env["DEALER_ATLAS_DEMO"]="1"
+            env.pop("DEALER_ATLAS_DATA_DIR",None)
+        if folder:
+            command.extend(["--data-dir",str(folder)])
+            env["DEALER_ATLAS_DATA_DIR"]=str(folder)
+        try:
+            subprocess.Popen(command,cwd=HERE,env=env,
+                             stdin=subprocess.DEVNULL,start_new_session=True)
+            QApplication.instance().quit()
+        except OSError as exc:
+            QMessageBox.warning(self,"Cannot open workspace",str(exc))
+
+    def worker_command(self,module,*args):
+        allowed={"inventory_service","inventory_crawl","new_inventory",
+                 "florida_discovery","vin_enrichment","contact_discovery",
+                 "pricing_validation","local_api"}
+        if module not in allowed:
+            raise ValueError("Unsupported background worker.")
+        if getattr(sys,"frozen",False):
+            return [sys.executable,"--worker",module,*map(str,args)]
+        executable=HERE/".venv"/"bin"/"python"
+        return [str(executable if executable.exists() else
+                    Path(sys.executable)),str(HERE/(module+".py")),*map(str,args)]
+
+    def follow_selected_dealer(self):
+        dealer=self.selected_dealer()
+        if not dealer:
+            QMessageBox.information(self,"Select a dealership",
+                "Choose a specific dealership before creating a watchlist.")
+            return
+        self.research_center.follow_dealer(dealer)
+
+    def import_inventory_csv(self):
+        if self.demo_mode:
+            QMessageBox.information(self,"Demo mode","Import is disabled for synthetic sample data.")
+            return
+        dealer=self.selected_dealer()
+        if not dealer:
+            QMessageBox.information(self,"Choose a dealership",
+                "First select the dealership that supplied or authorized the inventory file.")
+            return
+        filepath,_=QFileDialog.getOpenFileName(
+            self,"Choose authorized inventory feed",str(ROOT),"CSV Files (*.csv)")
+        if not filepath:return
+        approval=QMessageBox.question(
+            self,"Confirm permission to use the data",
+            "Confirm that this file is a dealer-authorized or otherwise "
+            "lawfully obtained inventory feed for "+dealer.name+
+            ". Only inventory fields are imported; unrelated columns are ignored. "
+            "Original vehicle listing URLs are required.",
+            QMessageBox.Yes|QMessageBox.No)
+        if approval!=QMessageBox.Yes:return
+        try:
+            result=import_authorized_inventory(ROOT,dealer.id,filepath)
+            self.reload()
+            QMessageBox.information(
+                self,"Inventory feed imported",
+                str(result["accepted"])+" listings accepted; "+
+                str(result["rejected"])+" rejected after validation. "
+                "No customer columns were stored.")
+        except (OSError,ValueError) as exc:
+            QMessageBox.warning(self,"Inventory import failed",str(exc))
+
+    def build_research(self):
+        v=self.page_container()
+        self.research_center=ResearchCenter(self)
+        v.addWidget(self.research_center,1)
 
     def build_overview(self):
         v=self.page_container()
@@ -587,6 +722,7 @@ class DealerAtlas(QMainWindow):
         self.overview_desc=QLabel("Browse Florida dealership records or select a dealership to inspect its public profile")
         self.overview_desc.setObjectName("heroSub");h.addWidget(self.overview_desc)
         hl.addLayout(h,1)
+        hl.addWidget(self.btn("FOLLOW DEALER",self.follow_selected_dealer))
         hl.addWidget(self.btn("NOTES",self.dealership_notes))
         hl.addWidget(self.btn("EXPORT DOSSIER",self.export_dealership_dossier))
         hl.addWidget(self.btn("IMPORT AUTHORIZED SALES CSV",self.import_sales_csv))
@@ -600,7 +736,8 @@ class DealerAtlas(QMainWindow):
             ("USED VEHICLES",lambda:self.goto_inventory_type(2)),
             ("CERTIFIED CPO",lambda:self.goto_inventory_type(3)),
             ("EMPLOYEES",lambda:self.goto(3)),
-            ("SOURCE AUDIT",lambda:self.goto(6))
+            ("SOURCE AUDIT",lambda:self.goto(6)),
+            ("RESEARCH CENTER",lambda:self.goto(8))
         ):
             quick.addWidget(self.btn(caption,callback,"quiet"))
         quick.addStretch()
@@ -667,6 +804,7 @@ class DealerAtlas(QMainWindow):
         self.inv_order.setMinimumWidth(190)
         views.addWidget(self.inv_order)
         views.addStretch(1)
+        views.addWidget(self.btn("IMPORT INVENTORY CSV",self.import_inventory_csv,"quiet"))
         views.addWidget(self.btn("SAVE VIEW",self.save_inventory_view,"quiet"))
         views.addWidget(self.btn("OPEN SAVED VIEW",self.open_saved_inventory_view,"quiet"))
         views.addWidget(self.btn("CLEAR FILTERS",self.clear_inventory_filters,"quiet"))
@@ -799,6 +937,8 @@ class DealerAtlas(QMainWindow):
         pl.addWidget(self.feed_detail,1);v.addWidget(panel,1)
         row=QHBoxLayout()
         row.addWidget(self.btn("RECALCULATE MARKET",self.reprice))
+        row.addWidget(self.btn("ENABLE DAILY SCHEDULE",lambda:self.configure_schedule(True)))
+        row.addWidget(self.btn("DISABLE DAILY SCHEDULE",lambda:self.configure_schedule(False)))
         row.addWidget(self.btn("OPEN INVENTORY REPORT",lambda:self.open_file(ROOT/"used_vehicles.csv")))
         row.addWidget(self.btn("OPEN COLLECTION LOG",lambda:self.open_file(ROOT/"inventory_service.log")))
         row.addStretch();v.addLayout(row)
@@ -1113,12 +1253,10 @@ class DealerAtlas(QMainWindow):
             QMessageBox.Yes|QMessageBox.No)
         if choice!=QMessageBox.Yes:
             return
-        python=HERE/".venv"/"bin"/"python"
-        if not python.exists():python=Path(sys.executable)
         with (ROOT/"vin_enrichment.log").open("a",encoding="utf-8") as out:
-            proc=subprocess.Popen([str(python),"-u",
-                 str(HERE/"vin_enrichment.py"),"--folder",str(ROOT),
-                 "--limit","15","--pause","2.0"],
+            proc=subprocess.Popen(self.worker_command(
+                 "vin_enrichment","--folder",str(ROOT),
+                 "--limit","15","--pause","2.0"),
                  cwd=HERE,stdout=out,stderr=subprocess.STDOUT,
                  stdin=subprocess.DEVNULL,start_new_session=True)
         self.statusBar().showMessage(
@@ -1496,8 +1634,11 @@ class DealerAtlas(QMainWindow):
 
     def start_florida_discovery(self,failed_only=False):
         process=subprocess.run(
-            ["pgrep","-f","[f]lorida_discovery.py.*--folder"],
+            ["pgrep","-f","(florida_discovery.py|--worker florida_discovery).*--folder"],
             capture_output=True,text=True)
+        if self.demo_mode:
+            QMessageBox.information(self,"Synthetic demo","Live source discovery is disabled.")
+            return
         if process.returncode==0:
             QMessageBox.information(self,"Statewide discovery already active",
                 "A Florida county discovery pass is running. "
@@ -1516,11 +1657,10 @@ class DealerAtlas(QMainWindow):
         if answer!=QMessageBox.Yes:return
         python=HERE/".venv"/"bin"/"python"
         logfile=ROOT/"florida_statewide_discovery.log"
-        command=[
-            str(python if python.exists() else Path(sys.executable)),
-            "-u",str(HERE/"florida_discovery.py"),"--folder",str(ROOT),
+        command=self.worker_command(
+            "florida_discovery","--folder",str(ROOT),
             "--max-counties","67","--delay","12","--recheck-days","14"
-        ]
+        )
         if failed_only:
             command.append("--failed-only")
         with logfile.open("a",encoding="utf-8") as output:
@@ -1535,7 +1675,8 @@ class DealerAtlas(QMainWindow):
         for i,b in enumerate(self.nav_buttons):b.setChecked(i==index)
         names=("Overview","Vehicle inventory","Dealerships",
                "People & leadership","Market signals","Live feed & updates",
-               "Data quality & sources","Florida statewide coverage")
+               "Data quality & sources","Florida statewide coverage",
+               "Research center")
         descriptions=(
             "A connected view of dealer businesses, inventory and staff.",
             "Public new, used and certified vehicle advertisements from dealerships.",
@@ -1544,7 +1685,8 @@ class DealerAtlas(QMainWindow):
             "Peer asking-price comparisons with clear confidence levels.",
             "Daily morning, afternoon and evening checks plus manual refresh.",
             "VIN histories, dealer verification, pricing validation and source audits.",
-            "Florida county research, license-source import and statewide discovery progress."
+            "Florida county research, license-source import and statewide discovery progress.",
+            "Competitor watchlists, licensing review and professional source-backed reports."
         )
         self.title.setText(names[index]);self.subtitle.setText(descriptions[index])
         self.refresh_page()
@@ -1600,7 +1742,8 @@ class DealerAtlas(QMainWindow):
                     sum(bool(p.email) for p in self.people))
             for l,v in zip(self.metrics,values):l.setText(format(v,","))
             run=self.inventory.run_status()
-            self.badge.setText("FEED ACTIVE" if run.get("state")=="running" else "LOCAL DATABASE")
+            self.badge.setText("SYNTHETIC DEMO" if self.demo_mode else
+                           "FEED ACTIVE" if run.get("state")=="running" else "LOCAL DATABASE")
             self.refresh_page()
         except Exception as exc:
             self.statusBar().showMessage("Data refresh: "+str(exc),12000)
@@ -1609,7 +1752,8 @@ class DealerAtlas(QMainWindow):
         if not hasattr(self,"page"):return
         callbacks=(self.update_overview,self.update_inventory,self.update_dealers,
                    self.update_people,self.update_market,self.update_feed,
-                   self.update_quality,self.update_florida)
+                   self.update_quality,self.update_florida,
+                   self.research_center.refresh)
         callbacks[self.page]()
 
     def in_scope(self,r):
@@ -2285,7 +2429,7 @@ class DealerAtlas(QMainWindow):
 
     def research_emails(self,source_csv=""):
         running=subprocess.run(
-            ["pgrep","-f","[c]ontact_discovery.py.*--folder"],
+            ["pgrep","-f","(contact_discovery.py|--worker contact_discovery).*--folder"],
             capture_output=True,text=True)
         if running.returncode==0:
             QMessageBox.information(self,"Contact discovery active",
@@ -2303,11 +2447,10 @@ class DealerAtlas(QMainWindow):
             QMessageBox.Yes|QMessageBox.No)
         if answer!=QMessageBox.Yes:
             return
-        python=HERE/".venv"/"bin"/"python"
-        cmd=[str(python if python.exists() else Path(sys.executable)),
-             "-u",str(HERE/"contact_discovery.py"),
-             "--folder",str(ROOT),"--pages","18","--delay","3",
-             "--pdf","--linked-business-sources"]
+        cmd=self.worker_command(
+             "contact_discovery","--folder",str(ROOT),
+             "--pages","18","--delay","3",
+             "--pdf","--linked-business-sources")
         if scope:
             cmd.extend(["--dealer-id",scope.id])
         else:
@@ -2385,10 +2528,44 @@ class DealerAtlas(QMainWindow):
             info+="<h3>Recent process log</h3><pre>"+escape(tail)+"</pre>"
         self.feed_detail.setHtml(info)
 
+    def configure_schedule(self,enable):
+        if self.demo_mode:
+            QMessageBox.information(self,"Synthetic demo",
+                "Scheduled live collection is disabled for fictional data.")
+            return
+        question=(
+            "Enable scheduled local inventory refresh at 8 AM, 2 PM, and 8 PM? "
+            "This replaces any previous Dealer Atlas inventory LaunchAgent, "
+            "keeps a backup, and only runs when this Mac's user session is available."
+            if enable else
+            "Disable the automatic Dealer Atlas inventory schedule on this Mac? "
+            "Existing research data and manually run collection remain available.")
+        if QMessageBox.question(self,"Confirm local refresh schedule",
+                question,QMessageBox.Yes|QMessageBox.No)!=QMessageBox.Yes:
+            return
+        try:
+            if enable:
+                if getattr(sys,"frozen",False):
+                    path=install_daily_schedule(sys.executable,ROOT,True)
+                else:
+                    exe=HERE/".venv"/"bin"/"python"
+                    path=install_daily_schedule(
+                        str(exe if exe.exists() else Path(sys.executable)),
+                        ROOT,False,source_script=HERE/"inventory_service.py")
+                message="Installed local refresh schedule: "+str(path)
+            else:
+                disable_daily_schedule()
+                message="Disabled the scheduled local inventory job."
+            self.statusBar().showMessage(message,16000)
+            self.update_feed()
+        except Exception as exc:
+            QMessageBox.warning(self,"Schedule change failed",str(exc))
+
     def refresh_now(self,*_):
-        python=HERE/".venv"/"bin"/"python"
-        if not python.exists():python=Path(sys.executable)
-        cmd=[str(python),str(HERE/"inventory_service.py"),"--mode","manual"]
+        if self.demo_mode:
+            QMessageBox.information(self,"Synthetic demo","Live collection is disabled in demo mode.")
+            return
+        cmd=self.worker_command("inventory_service","--mode","manual")
         try:
             with (ROOT/"inventory_service.log").open("a") as stream:
                 proc=subprocess.Popen(cmd,cwd=HERE,stdout=stream,
@@ -2413,9 +2590,41 @@ class DealerAtlas(QMainWindow):
         else:QMessageBox.information(self,"Not found",str(path)+" has not been created yet.")
 
 def main():
-    app=QApplication(sys.argv);app.setApplicationName("Dealer Atlas")
+    if "--worker" in sys.argv:
+        import runpy
+        marker=sys.argv.index("--worker")
+        modules={"inventory_service","inventory_crawl","new_inventory",
+                 "florida_discovery","vin_enrichment","contact_discovery",
+                 "pricing_validation","local_api"}
+        if marker+1>=len(sys.argv) or sys.argv[marker+1] not in modules:
+            raise SystemExit("Unsupported Dealer Atlas worker.")
+        module=sys.argv[marker+1]
+        remaining=sys.argv[marker+2:]
+        sys.argv=[module]+remaining
+        if getattr(sys,"frozen",False):
+            os.environ["DEALER_ATLAS_FROZEN_EXECUTABLE"]=sys.executable
+        runpy.run_module(module,run_name="__main__",alter_sys=False)
+        return 0
+    headless="--self-test" in sys.argv
+    if headless:
+        sys.argv.remove("--self-test")
+    app=QApplication(sys.argv)
+    app.setApplicationName("Dealer Atlas")
     app.setStyle("Fusion")
-    window=DealerAtlas();window.show()
+    window=DealerAtlas()
+    window.show()
+    if headless:
+        app.processEvents()
+        assert window.stack.count()==9
+        window.goto(8)
+        app.processEvents()
+        assert window.research_center.tabs.count()==3
+        window.goto(7)
+        app.processEvents()
+        assert window.florida_model.rowCount()==67
+        print("DEALER_ATLAS_SELF_TEST_PASS: 9 workspaces, 3 research tabs, 67 counties",flush=True)
+        window.close()
+        return 0
     return app.exec()
 
 if __name__=="__main__":

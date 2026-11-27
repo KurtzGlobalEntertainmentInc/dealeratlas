@@ -15,7 +15,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT=Path.home()/"Documents"/"CentralFLDealerResearch"
+ROOT=Path(os.environ.get("DEALER_ATLAS_DATA_DIR",str(Path.home()/"Documents"/"CentralFLDealerResearch")))
 HERE=Path(__file__).resolve().parent
 LOCK=ROOT/"inventory_service.lock"
 STATE=ROOT/"inventory_feed_state.json"
@@ -48,8 +48,10 @@ def one_pass(state, kind):
     python=str(HERE/".venv"/"bin"/"python")
     if not Path(python).exists():
         python=sys.executable
-    command=[python,"-u",str(HERE/"inventory_crawl.py"),
-             "--folder",str(ROOT),"--pages-per-dealer","15",
+    portable=os.environ.get("DEALER_ATLAS_FROZEN_EXECUTABLE","")
+    command=([portable,"--worker","inventory_crawl"] if portable else
+             [python,"-u",str(HERE/"inventory_crawl.py")])
+    command+=["--folder",str(ROOT),"--pages-per-dealer","15",
              "--delay","3","--skip-recent-hours","0"]
     logging(kind+" public inventory refresh started.")
     proc=subprocess.run(command,cwd=HERE,stdout=subprocess.PIPE,
@@ -62,8 +64,9 @@ def one_pass(state, kind):
     # Separate new-stock crawl; never place new-car advertisements in the
     # used-vehicle valuation population.
     report(state,phase="collecting published new vehicle inventory")
-    new_command=[python,"-u",str(HERE/"new_inventory.py"),
-                 "--folder",str(ROOT),"--pages-per-dealer","12",
+    new_command=([portable,"--worker","new_inventory"] if portable else
+                 [python,"-u",str(HERE/"new_inventory.py")])
+    new_command+=["--folder",str(ROOT),"--pages-per-dealer","12",
                  "--delay","3","--skip-recent-hours","0"]
     new_proc=subprocess.run(new_command,cwd=HERE,stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT,text=True,errors="replace")
@@ -103,6 +106,14 @@ def one_pass(state, kind):
         research.export_vin_overlap_report()
         checks=research.summary()
         benchmark=validate(ROOT,limit=850)
+        if new_proc.returncode==0:
+            try:
+                from watch_intelligence import WatchIntelligence
+                watched=WatchIntelligence(ROOT).snapshot()
+                logging("Watchlist changes: "+str(watched["events_added"])+
+                        " new source observations")
+            except Exception as watch_error:
+                logging("Watchlist source reconciliation incomplete: "+str(watch_error))
         logging("Dealer source audit: "+str(quality["statuses"]))
         logging("VIN coverage: "+str(checks["vin_coverage_pct"])+"% ; "
                 "asking-price validation median error: "+

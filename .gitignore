@@ -55,3 +55,8 @@ temp/
 tmp/
 private/
 screenshots/
+release/
+dist/
+build/
+*.dmg
+*.spec

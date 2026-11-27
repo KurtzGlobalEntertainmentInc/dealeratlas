@@ -33,5 +33,14 @@ jobs:
         run: |
           python -m py_compile studio_pro.py studio_theme.py studio_search.py studio_productivity.py
           python -m py_compile florida_statewide.py florida_discovery.py florida_statewide_cli.py osm_sources.py database.py
+          python -m py_compile watch_intelligence.py license_reconciliation.py research_reporting.py
+          python -m py_compile studio_research.py studio_onboarding.py demo_seed.py local_api.py
+          python -m py_compile portable_scheduler.py authorized_inventory_import.py build_portable.py
       - name: Run regression tests
         run: python -m unittest discover -s . -p 'test_*.py' -q
+      - name: Check clean first-run startup
+        run: |
+          export DEALER_ATLAS_DATA_DIR="${RUNNER_TEMP}/dealeratlas-fresh"
+          python studio_pro.py --self-test
+      - name: Check synthetic demonstration startup
+        run: python studio_pro.py --demo --self-test

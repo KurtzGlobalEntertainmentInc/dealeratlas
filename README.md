@@ -15,12 +15,15 @@ Dealer Atlas is a locally operated dealership intelligence tool built with Pytho
 - **Market comparisons:** local database analysis of advertised asking prices; safeguards for repeat VINs, known trim/fuel mismatches and dominant dealerships. **Not a sold-price appraisal.**
 - **Public people research:** source-backed staff records, general business inboxes and group leadership evidence, with optional clearly unverified corporate email-pattern hypotheses.
 - **Analyst tools:** global search, multi-vehicle comparison, saved inventory filters, local research notes, source review, CSV exports and individual dealership HTML dossiers.
+- **Research Center:** opt-in dealer/model watchlists, evidence-based listing and asking-price change events, Florida county briefs, side-by-side dealership intelligence reports, and a manual license-source reconciliation queue.
+- **First-run experience:** private local data directory, completely fictional demo mode, and helpful empty-state guidance. No cloud account required.
+- **Advanced integrations:** opt-in, token-protected localhost read API, and dealer-authorized inventory CSV ingestion that ignores unrelated personal/customer columns.
 - **Operational health:** source freshness, VIN overlaps, suspicious prices, dealership record quality, scan status, manual refresh and scheduled refresh.
 - **Private by default:** no user accounts, hosted data service or telemetry. Research files remain on the local machine.
 
 ## Minimum requirements
 
-- macOS 13 or later for the native app bundle. The Qt application can also run with compatible Python and Qt environments on other supported systems, but only the macOS launcher and scheduling workflow are tested here.
+- The legacy source-based macOS launcher advertises macOS 13+, but the new **self-contained Apple Silicon build is tested on macOS 27.2.1**. Compatibility with earlier macOS versions must be validated by building and testing on those versions.
 - Python 3.11 or later with pip and venv.
 - Internet connectivity for public-source research. No API key is required to view a local research database.
 
@@ -135,3 +138,70 @@ SQLite files, logs, exports, CSV files, key material, environment files and loca
 Source code is publicly visible. **No open-source license has been granted by default.** Unless a license is added by the copyright holder, all rights are reserved.
 
 Copyright © 2026 Kurtz Global Entertainment Inc.
+
+## Version 4.0 — Research Center and onboarding
+
+This release expands Dealer Atlas to nine integrated workspaces. The Research Center adds a competitor watchlist, source-attributed reports, and manual Florida license matching. The app also has a first-run welcome dialog and a completely fictional demo.
+
+### Explore without real dealer data
+
+    python studio_pro.py --demo
+
+The demo contains three fictional dealerships and 24 synthetic vehicle advertisements with invalid example domains. It is kept in a separate Library/Application Support demo folder. Live crawler and importer controls are disabled there. A custom local data directory is supported:
+
+    python studio_pro.py --data-dir /path/to/private/research
+
+### Competitor watchlists
+
+Create watch rules for dealership, make, model, condition, and optional maximum asking price. Each watchlist records an initial baseline without creating historical false alerts. Later successful inventory collection can record newly observed advertisements and plausible asking-price changes, with original listing URLs and timestamps. **Missing advertisements do not prove a sale.**
+
+Watch rules and activity stay in the private local workspace. An optional macOS LaunchAgent can refresh inventory at 8 AM, 2 PM and 8 PM local time if the user explicitly enables it. Refreshing depends on the computer being awake and the user session running.
+
+### Official Florida licensing review
+
+After a source-attributed FLHSMV license import, the License Review tab suggests possible matches based on dealer name, county, city and street address. Candidates are never automatically promoted to verified. The reviewer must inspect the public evidence and provide a note before accepting or rejecting any match. Historical source records retain their origin and source date.
+
+### Research reports
+
+Generate local, printable HTML documents:
+
+- County intelligence with observed public dealer counts, manufacturer mix, indicative asking-price summaries and license-data caveats.
+- Side-by-side comparison of two or three dealerships.
+- Watchlist activity reports and a local CSV event export.
+
+Reports are stored in the private reports directory. They exclude inferred emails, private notes and customer transaction records. Open the HTML in a browser and use Print to PDF for a PDF copy.
+
+### Dealer-authorized CSV inventory import
+
+Select a dealership, open the Inventory screen and choose Import Inventory CSV. The feed must include condition (new, used or certified), year, make, model, VIN or stock, asking price and an actual published listing URL. Only approved inventory columns are imported. Customer and unrelated fields are ignored, and bad rows are rejected. Do not import confidential or third-party data without permission.
+
+### Optional loopback-only API
+
+The API does not start automatically. A user can run:
+
+    python local_api.py --folder /path/to/private/research --port 8777
+
+The process prints a random temporary bearer token. Requests must provide it using the HTTP Authorization Bearer header. Available read-only paths:
+
+- GET /v1/health
+- GET /v1/dealers?county=Orange&limit=50
+- GET /v1/inventory?condition=used&make=Ford&limit=50
+- GET /v1/counties
+- GET /v1/watch-events
+
+The server binds only to 127.0.0.1 and deliberately excludes private notes, staff emails, credentials, customer records and inferred email addresses.
+
+### Standalone macOS application preview
+
+Install the optional build dependencies, then:
+
+    python -m pip install -r requirements-build.txt
+    python build_portable.py
+
+This builds a PyInstaller standalone app, runs the bundled demo and interface self-test, and creates an **unsigned preview DMG** in the ignored release directory.
+
+A Developer ID Application certificate and Apple notarization are required for a frictionless, trusted production Mac distribution. Apple Development certificates are not equivalent. This build has been tested on Apple Silicon macOS 27.2.1; compatibility with earlier macOS versions or Intel Macs has not been established. See docs/DISTRIBUTION.md.
+
+### Limitations
+
+Dealer Atlas does not include a complete independently verified directory of every Florida dealership, an always-on hosted service, authoritative sales-volume data, a public cloud backend or a production update server. The optional API is not a public internet service. No pre-existing data is automatically uploaded to GitHub.
