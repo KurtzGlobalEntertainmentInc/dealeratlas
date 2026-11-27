@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import os
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -57,6 +58,22 @@ def build(with_dmg=True):
     app=dist/(APP_NAME+".app")
     if not app.exists():
         raise RuntimeError("PyInstaller did not create the standalone .app.")
+    plist=app/"Contents"/"Info.plist"
+    with plist.open("rb") as file:
+        info=plistlib.load(file)
+    info.update({
+        "CFBundleShortVersionString":VERSION,
+        "CFBundleVersion":"400",
+        "CFBundleDisplayName":APP_NAME,
+        "CFBundleName":APP_NAME,
+        "LSApplicationCategoryType":"public.app-category.business"
+    })
+    with plist.open("wb") as file:
+        plistlib.dump(info,file)
+    # A local ad-hoc signature binds the corrected version metadata to the
+    # preview bundle. It is NOT a Developer ID signature or notarization.
+    run(["codesign","--force","--deep","--sign","-",str(app)])
+    run(["codesign","--verify","--deep",str(app)])
     executable=app/"Contents"/"MacOS"/APP_NAME
     if not executable.exists():
         raise RuntimeError("App bundle executable is missing.")
