@@ -190,14 +190,15 @@ struct VehicleWalkaroundLab: View {
                 SceneView(scene:model.scene,pointOfView:model.camera,options:[.autoenablesDefaultLighting],preferredFramesPerSecond:30,antialiasingMode:.multisampling4X)
                     .frame(height:330).clipShape(RoundedRectangle(cornerRadius:20))
                     .accessibilityLabel("Illustrative three-dimensional vehicle exterior")
+                    .accessibilityIdentifier("walkaround.vehicle")
                 HStack {
-                    Button("Rotate left",systemImage:"rotate.left") { model.rotate(-0.35) }
+                    Button("Rotate left",systemImage:"rotate.left") { model.rotate(-0.35) }.accessibilityIdentifier("walkaround.rotateLeft")
                     Spacer()
                     Button("Rotate right",systemImage:"rotate.right") { model.rotate(0.35) }
                 }.buttonStyle(.bordered)
                 HStack {
                     Button("Blue") { model.setPaint(UIColor(red:0.12,green:0.32,blue:0.43,alpha:1)) }
-                    Button("Silver") { model.setPaint(UIColor(white:0.66,alpha:1)) }
+                    Button("Silver") { model.setPaint(UIColor(white:0.66,alpha:1)) }.accessibilityIdentifier("walkaround.silver")
                     Button("Red") { model.setPaint(UIColor(red:0.48,green:0.035,blue:0.06,alpha:1)) }
                 }.buttonStyle(.bordered)
                 Picker("Inspection position",selection:$zone) {

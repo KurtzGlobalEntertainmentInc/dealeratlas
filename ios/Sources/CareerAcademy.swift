@@ -60,9 +60,9 @@ struct AcademyView: View {
                 Button("Reset learning progress", role: .destructive) { completed = "" }
             }
             Section("Practical training labs") {
-                NavigationLink { VehicleWalkaroundLab() } label: { Label("3D vehicle walkaround", systemImage: "car.side") }
-                NavigationLink { DealershipMathLab() } label: { Label("Dealership KPI calculator", systemImage: "chart.bar.xaxis") }
-                NavigationLink { ScenarioLab() } label: { Label("Customer and management scenarios", systemImage: "person.2") }
+                NavigationLink { VehicleWalkaroundLab() } label: { Label("3D vehicle walkaround", systemImage: "car.side") }.accessibilityIdentifier("academy.walkaround")
+                NavigationLink { DealershipMathLab() } label: { Label("Dealership KPI calculator", systemImage: "chart.bar.xaxis") }.accessibilityIdentifier("academy.kpi")
+                NavigationLink { ScenarioLab() } label: { Label("Customer and management scenarios", systemImage: "person.2") }.accessibilityIdentifier("academy.scenarios")
             }
             Section("Career academy") {
                 ForEach(PracticeModule.catalog) { module in

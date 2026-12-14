@@ -30,10 +30,10 @@ struct DealershipMathLab: View {
         Form {
             Section("Training calculator") {
                 Picker("Metric",selection:$selected) { ForEach(DealershipMetric.all.indices,id:\.self) { Text(DealershipMetric.all[$0].name).tag($0) } }
-                TextField(metric.numerator,text:$first).keyboardType(.decimalPad)
-                TextField(metric.denominator,text:$second).keyboardType(.decimalPad)
+                TextField(metric.numerator,text:$first).keyboardType(.decimalPad).accessibilityIdentifier("kpi.numerator")
+                TextField(metric.denominator,text:$second).keyboardType(.decimalPad).accessibilityIdentifier("kpi.denominator")
                 if let a=Double(first),let b=Double(second),let result=metric.calculate(a,b) {
-                    LabeledContent("Result",value:result.formatted(.number.precision(.fractionLength(0...2)))+(metric.percent ? "%":""))
+                    LabeledContent("Result",value:result.formatted(.number.precision(.fractionLength(0...2)))+(metric.percent ? "%":"")).accessibilityIdentifier("kpi.result")
                 } else { Text("Enter nonnegative numbers and a denominator greater than zero.").font(.footnote) }
                 Text(metric.note).font(.footnote)
                 Button("Clear inputs") { first="";second="" }
