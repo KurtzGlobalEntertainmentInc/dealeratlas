@@ -23,8 +23,21 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         CODE_SIGN_STYLE: Automatic
+  DealerAtlasUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: DealerAtlas
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.kurtzglobalentertainment.dealeratlas.uitests
 schemes:
   DealerAtlas:
     build:
       targets:
         DealerAtlas: all
+    test:
+      targets:
+        - DealerAtlasUITests
