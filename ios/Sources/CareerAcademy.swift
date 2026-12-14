@@ -59,6 +59,11 @@ struct AcademyView: View {
                 Text("\(ids.intersection(Set(PracticeModule.catalog.map(\.id))).count) of \(PracticeModule.catalog.count) modules completed")
                 Button("Reset learning progress", role: .destructive) { completed = "" }
             }
+            Section("Practical training labs") {
+                NavigationLink { VehicleWalkaroundLab() } label: { Label("3D vehicle walkaround", systemImage: "car.side") }
+                NavigationLink { DealershipMathLab() } label: { Label("Dealership KPI calculator", systemImage: "chart.bar.xaxis") }
+                NavigationLink { ScenarioLab() } label: { Label("Customer and management scenarios", systemImage: "person.2") }
+            }
             Section("Career academy") {
                 ForEach(PracticeModule.catalog) { module in
                     NavigationLink {
