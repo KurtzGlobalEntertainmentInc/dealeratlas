@@ -1,0 +1,37 @@
+name: Verify iOS mentor
+on:
+  pull_request:
+    paths: ['ios/**', 'export_ios_snapshot.py', 'test_ios_snapshot.py', '.github/workflows/ios-mentor.yml']
+  push:
+    branches: ['feature/ios-dealership-mentor', 'main']
+    paths: ['ios/**', 'export_ios_snapshot.py', 'test_ios_snapshot.py', '.github/workflows/ios-mentor.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Apple SDK
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+      - name: Generate native project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Compile simulator
+        run: xcodebuild -project ios/DealerAtlas.xcodeproj -scheme DealerAtlas -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Compile unsigned device
+        run: xcodebuild -project ios/DealerAtlas.xcodeproj -scheme DealerAtlas -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+  export-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest test_ios_snapshot -v
